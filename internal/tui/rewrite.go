@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -41,6 +42,10 @@ type rewriteModel struct {
 	// UI state
 	quitting bool
 	err      error
+
+	// Viewport dimensions
+	windowWidth  int
+	windowHeight int
 }
 
 // Messages for async operations
@@ -50,6 +55,10 @@ type processingCompleteMsg struct {
 }
 
 type copyCompleteMsg struct{}
+
+type clipboardErrorMsg struct {
+	err error
+}
 
 // Initialize the model
 func (m rewriteModel) Init() tea.Cmd {
@@ -69,6 +78,14 @@ func (m rewriteModel) tickProcessing() tea.Cmd {
 // Update handles messages and state changes
 func (m rewriteModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.windowWidth = msg.Width
+		m.windowHeight = msg.Height
+		// Update textarea dimensions to use most of the available space
+		m.textarea.SetWidth(m.getContentWidth() - 4) // Leave some padding
+		m.textarea.SetHeight(m.getTextareaHeight())
+		return m, nil
+
 	case tea.KeyMsg:
 		switch m.currentScreen {
 		case modeSelectionScreen:
@@ -93,6 +110,10 @@ func (m rewriteModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(time.Second*2, func(_ time.Time) tea.Msg {
 			return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{}}
 		})
+
+	case clipboardErrorMsg:
+		m.err = msg.err
+		return m, nil
 
 	case tickMsg:
 		// Update processing animation
@@ -262,11 +283,66 @@ func (m rewriteModel) processText() tea.Cmd {
 	}
 }
 
-// Copy text to clipboard (placeholder - would need actual clipboard integration)
+// getContentWidth returns the available width for content boxes
+func (m rewriteModel) getContentWidth() int {
+	if m.windowWidth == 0 {
+		return 80 // Default fallback width
+	}
+	// Use most of the available width, leaving some margin
+	return m.windowWidth - 4
+}
+
+// getContentHeight returns the available height for content boxes
+func (m rewriteModel) getContentHeight() int {
+	if m.windowHeight == 0 {
+		return 20 // Default fallback height
+	}
+	// Reserve space for title, subtitle, help text, and margins
+	reservedLines := 6 // Approximate space for UI chrome
+	availableHeight := m.windowHeight - reservedLines
+	if availableHeight < 8 {
+		return 8 // Minimum usable height
+	}
+	return availableHeight
+}
+
+// getTextareaHeight returns the height for the textarea component
+func (m rewriteModel) getTextareaHeight() int {
+	contentHeight := m.getContentHeight()
+	// Use most of the available height for textarea, leaving some for box padding
+	textareaHeight := contentHeight - 4 // Account for box borders and padding
+	if textareaHeight < 6 {
+		return 6 // Minimum textarea height
+	}
+	return textareaHeight
+}
+
+// getResultBoxHeight returns the height for result boxes, distributed based on number of boxes
+func (m rewriteModel) getResultBoxHeight(hasFeeback bool) int {
+	contentHeight := m.getContentHeight()
+
+	// Determine number of boxes (original + rewritten + optional feedback)
+	numBoxes := 2
+	if hasFeeback {
+		numBoxes = 3
+	}
+
+	// Distribute height evenly among boxes, with minimum height
+	boxHeight := contentHeight / numBoxes
+	if boxHeight < 8 {
+		return 8 // Minimum box height
+	}
+	return boxHeight
+}
+
+// Copy text to clipboard using the system clipboard
 func (m rewriteModel) copyToClipboard(text string) tea.Cmd {
 	return func() tea.Msg {
-		// TODO: Implement actual clipboard functionality
-		// For now, just simulate the action
+		err := clipboard.WriteAll(text)
+		if err != nil {
+			// Return an error message if clipboard operation fails
+			return clipboardErrorMsg{fmt.Errorf("failed to copy to clipboard: %w", err)}
+		}
 		return copyCompleteMsg{}
 	}
 }
@@ -327,8 +403,8 @@ func (m rewriteModel) renderTextInput() string {
 	if m.processing {
 		processingStyle := boxStyle.
 			BorderForeground(lipgloss.Color("#FF6B6B")).
-			Width(80).
-			Height(12)
+			Width(m.getContentWidth()).
+			Height(m.getContentHeight())
 
 		// Animated dots
 		dots := strings.Repeat(".", m.processingDot) + strings.Repeat(" ", 3-m.processingDot)
@@ -362,8 +438,8 @@ func (m rewriteModel) renderTextInput() string {
 	textareaView := m.textarea.View()
 
 	inputBox := boxStyle.
-		Width(80).
-		Height(12).
+		Width(m.getContentWidth()).
+		Height(m.getContentHeight()).
 		Render("Enter your text to rewrite:\n\n" + textareaView)
 
 	help := helpStyle.Render("F1 or Tab to process • Enter for new line • Paste supported • Esc to go back • Ctrl+C to quit")
@@ -385,16 +461,22 @@ func (m rewriteModel) renderResults() string {
 	title := titleStyle.Render("✨ Rewrite Complete")
 	subtitle := subtitleStyle.Render("Mode: " + m.result.Mode.Name)
 
+	// Determine if we have feedback to calculate box heights
+	hasFeedback := m.result.Feedback != nil
+	boxHeight := m.getResultBoxHeight(hasFeedback)
+
 	// Original text
 	originalBox := boxStyle.
 		BorderForeground(lipgloss.Color("#626262")).
-		Width(80).
+		Width(m.getContentWidth()).
+		Height(boxHeight).
 		Render("Original:\n\n" + m.result.Original)
 
 	// Rewritten text
 	rewrittenBox := boxStyle.
 		BorderForeground(lipgloss.Color("#04B575")).
-		Width(80).
+		Width(m.getContentWidth()).
+		Height(boxHeight).
 		Render("Rewritten:\n\n" + m.result.Rewritten)
 
 	// Speech feedback (if available)
@@ -415,7 +497,8 @@ func (m rewriteModel) renderResults() string {
 
 		feedbackBox = boxStyle.
 			BorderForeground(lipgloss.Color("#FF6B6B")).
-			Width(80).
+			Width(m.getContentWidth()).
+			Height(boxHeight).
 			Render("Speech Coach Feedback:\n\n" + feedbackContent)
 	}
 
@@ -449,8 +532,8 @@ func RunRewrite(runner models.Runner) error {
 	ta := textarea.New()
 	ta.Placeholder = "Paste or type your text here..."
 	ta.CharLimit = 5000
-	ta.SetWidth(76)
-	ta.SetHeight(8)
+	ta.SetWidth(76) // Will be updated on first WindowSizeMsg
+	ta.SetHeight(8) // Will be updated on first WindowSizeMsg
 	ta.ShowLineNumbers = false
 
 	m := rewriteModel{
@@ -461,6 +544,8 @@ func RunRewrite(runner models.Runner) error {
 		textarea:      ta,
 		processing:    false,
 		quitting:      false,
+		windowWidth:   80, // Default fallback
+		windowHeight:  24, // Default fallback
 	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
