@@ -1,0 +1,19 @@
+# Example configuration file for Telephone Game
+# Copy this file to ~/.telephone-game.yaml or specify with --config flag
+
+# OpenAI API configuration
+openai:
+  api_key: "your-openai-api-key-here"
+  model: "gpt-4"
+  max_tokens: 1000
+  temperature: 0.7
+
+# TUI configuration
+tui:
+  theme: "default"
+  animation: true
+  fps: 60
+
+# General settings
+debug: false
+verbose: false
