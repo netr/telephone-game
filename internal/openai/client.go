@@ -30,8 +30,12 @@ func NewClient(apiKey string, model string) *Client {
 		chatModel = shared.ChatModelGPT4Turbo
 	case "gpt-3.5-turbo":
 		chatModel = "gpt-3.5-turbo" // Use string directly
+	case "gpt-4o":
+		chatModel = "gpt-4o" // Use string directly
+	case "gpt-5-2025-08-07":
+		chatModel = "gpt-5-2025-08-07" // Use string directly for GPT-5
 	default:
-		chatModel = shared.ChatModelGPT4 // default fallback
+		chatModel = shared.ChatModel(model) // Use the model string directly for any other models
 	}
 
 	return &Client{
@@ -109,13 +113,8 @@ func (c *Client) CreateChatCompletion(ctx context.Context, req ChatCompletionReq
 		Model:    c.model,
 	}
 
-	if req.MaxTokens > 0 {
-		params.MaxTokens = openai.Int(int64(req.MaxTokens))
-	}
-
-	if req.Temperature > 0 {
-		params.Temperature = openai.Float(req.Temperature)
-	}
+	params.ReasoningEffort = openai.ReasoningEffort("low")
+	params.Verbosity = openai.ChatCompletionNewParamsVerbosity("low")
 
 	completion, err := c.client.Chat.Completions.New(ctx, params)
 	if err != nil {

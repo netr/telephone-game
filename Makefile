@@ -94,6 +94,11 @@ demo: build
 	@echo "Running demo..."
 	./bin/$(BINARY_NAME) demo
 
+# Run the rewrite tool
+rewrite: build
+	@echo "Running rewrite tool..."
+	./bin/$(BINARY_NAME) rewrite
+
 # Run the application
 run:
 	@echo "Running application..."

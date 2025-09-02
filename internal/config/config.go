@@ -42,7 +42,7 @@ func Load() (*Config, error) {
 // setDefaults sets default configuration values
 func setDefaults() {
 	// OpenAI defaults
-	viper.SetDefault("openai.model", "gpt-4")
+	viper.SetDefault("openai.model", "gpt-5-2025-08-07")
 	viper.SetDefault("openai.max_tokens", 1000)
 	viper.SetDefault("openai.temperature", 0.7)
 
