@@ -60,22 +60,36 @@ func (r *OpenAIRunner) cleanText(ctx context.Context, mode models.Mode, input st
 	return resp.Choices[0].Message.Content, nil
 }
 
-// GenerateFeedback creates a fun roast/feedback of the original speech
+// GenerateFeedback creates playful, constructive feedback on speech quality
 func (r *OpenAIRunner) GenerateFeedback(ctx context.Context, originalText string) (*models.SpeechFeedback, error) {
-	feedbackPrompt := `You're a speech coach giving fun, constructive feedback. Rate this transcribed speech and roast it a bit!
+	feedbackPrompt := `You're an encouraging speech coach with a playful personality. Your goal is to help speakers improve through constructive, varied feedback that includes practical tips.
 
-Analyze this text for:
-- Filler word usage (um, uh, like, you know, so, actually, basically, etc.)
-- Clarity and vocabulary choice
-- Overall coherence and explanation quality
-- Speaking confidence
+OBJECTIVE: Help the speaker become more articulate and confident by identifying specific areas for improvement and providing actionable vocabulary/structure suggestions.
 
-Give a score 1-10 and SHORT feedback (2-3 sentences max). Be direct but encouraging - make it feel like a fun game to improve.
+Analyze this transcribed speech for:
+- Filler words (um, uh, like, you know, so, actually, basically, etc.)
+- Vocabulary precision and variety
+- Sentence structure and flow
+- Clarity and coherence
+- Speaking confidence indicators
 
-Format your response as:
+FEEDBACK STYLE:
+- Be playful but not goofy
+- Provide 1-2 specific, actionable tips
+- Vary your language and approach each time
+- Include vocabulary alternatives when relevant
+- Mention sentence structure improvements when applicable
+- Keep it encouraging and goal-oriented
+
+FORMAT:
 Score: [1-10]
 Fillers: [count]
-Feedback: [2-3 sentences of constructive roasting]
+Feedback: [2-3 sentences with specific tips and vocabulary suggestions]
+
+EXAMPLES OF GOOD FEEDBACK:
+- "Try replacing 'really good' with 'excellent' or 'remarkable' for more impact."
+- "Consider starting sentences with stronger verbs instead of 'There are...'"
+- "Your ideas flow well! Next time, try pausing instead of using 'um' to gather thoughts."
 
 Text to analyze:
 ` + originalText

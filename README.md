@@ -1,5 +1,7 @@
 # 🎭 Telephone Game
 
+**CAUTION**: This project is completely vibe coded.
+
 A beautiful terminal user interface application built with Go, featuring interactive conversations powered by OpenAI's API and stunning TUI components.
 
 ## ✨ Features
