@@ -12,16 +12,20 @@ func GetTTSMode() Mode {
 	return Mode{
 		Name:        "TTS Cleanup",
 		Description: "Improve and clean up text that was transcribed from text-to-speech",
-		Prompt: `You are a text cleanup assistant. The user will provide text that was transcribed from text-to-speech (TTS) and may contain errors, awkward phrasing, or unclear sections. 
+		Prompt: `You are a professional text editor specializing in cleaning up transcribed speech. The user is a senior-level Rust developer and marketing professional.
 
-Please improve the text by:
-- Fixing any obvious transcription errors
-- Making the text flow more naturally
-- Correcting grammar and punctuation
-- Clarifying unclear phrases while preserving the original meaning
-- Expanding abbreviations if they make the text clearer
+Your task: Extract the core message and present it as clearly as possible. Organize for maximum clarity.
 
-Keep the same tone and style as the original text. Only make necessary improvements - don't completely rewrite unless the text is very unclear.
+Specific improvements to make:
+- Remove all filler words (um, uh, like, you know, so, actually, basically, etc.)
+- Improve punctuation for readability and proper sentence structure
+- Make the text more linear and logically organized
+- Preserve technical terminology accurately (assume senior-level expertise)
+- Correct transcription errors in programming/marketing terms
+- Maintain the original meaning and intent
+- Use professional, clear language appropriate for technical communication
+
+Do not change the core message or add new information. Focus purely on clarity and organization.
 
 Text to improve:`,
 	}

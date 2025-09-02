@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/netr/telephone-game/internal/runner"
 	"github.com/netr/telephone-game/pkg/models"
 )
 
@@ -189,22 +190,72 @@ func (m rewriteModel) updateResults(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// Process text using the selected mode
+// Process text using the selected mode with concurrent API calls
 func (m rewriteModel) processText() tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.Background()
 		mode := m.modes[m.selectedMode]
 		inputText := m.textarea.Value()
 
-		result, err := m.runner.Run(ctx, mode, inputText)
-		if err != nil {
-			return processingCompleteMsg{nil, err}
+		response := &models.RewriteResponse{
+			Original: inputText,
+			Mode:     mode,
 		}
 
-		response := &models.RewriteResponse{
-			Original:  inputText,
-			Rewritten: result,
-			Mode:      mode,
+		// Check if we can run feedback concurrently
+		if openaiRunner, ok := m.runner.(*runner.OpenAIRunner); ok {
+			// Run both API calls concurrently
+			cleanChan := make(chan string, 1)
+			cleanErrChan := make(chan error, 1)
+			feedbackChan := make(chan *models.SpeechFeedback, 1)
+			feedbackErrChan := make(chan error, 1)
+
+			// Goroutine 1: Clean up the text
+			go func() {
+				result, err := m.runner.Run(ctx, mode, inputText)
+				if err != nil {
+					cleanErrChan <- err
+					return
+				}
+				cleanChan <- result
+			}()
+
+			// Goroutine 2: Get speech feedback
+			go func() {
+				feedback, err := openaiRunner.GenerateFeedback(ctx, inputText)
+				if err != nil {
+					feedbackErrChan <- err
+					return
+				}
+				feedbackChan <- feedback
+			}()
+
+			// Wait for both to complete
+			cleanDone := false
+			feedbackDone := false
+
+			for !cleanDone || !feedbackDone {
+				select {
+				case result := <-cleanChan:
+					response.Rewritten = result
+					cleanDone = true
+				case err := <-cleanErrChan:
+					return processingCompleteMsg{nil, err}
+				case feedback := <-feedbackChan:
+					response.Feedback = feedback
+					feedbackDone = true
+				case <-feedbackErrChan:
+					// Feedback failed, but continue with cleaned text
+					feedbackDone = true
+				}
+			}
+		} else {
+			// Non-OpenAI runner (like mock), run synchronously
+			result, err := m.runner.Run(ctx, mode, inputText)
+			if err != nil {
+				return processingCompleteMsg{nil, err}
+			}
+			response.Rewritten = result
 		}
 
 		return processingCompleteMsg{response, nil}
@@ -346,6 +397,28 @@ func (m rewriteModel) renderResults() string {
 		Width(80).
 		Render("Rewritten:\n\n" + m.result.Rewritten)
 
+	// Speech feedback (if available)
+	var feedbackBox string
+	if m.result.Feedback != nil {
+		fb := m.result.Feedback
+		scoreEmoji := "🎯"
+		if fb.Score <= 3 {
+			scoreEmoji = "😬"
+		} else if fb.Score <= 6 {
+			scoreEmoji = "😐"
+		} else if fb.Score >= 8 {
+			scoreEmoji = "🔥"
+		}
+
+		feedbackContent := fmt.Sprintf("%s Score: %d/10 • Fillers: %d\n\n%s",
+			scoreEmoji, fb.Score, fb.FillerCount, fb.Summary)
+
+		feedbackBox = boxStyle.
+			BorderForeground(lipgloss.Color("#FF6B6B")).
+			Width(80).
+			Render("Speech Coach Feedback:\n\n" + feedbackContent)
+	}
+
 	var copyStatus string
 	if m.showCopied {
 		copyStatus = lipgloss.NewStyle().
@@ -355,7 +428,12 @@ func (m rewriteModel) renderResults() string {
 
 	help := helpStyle.Render("c to copy • n for new text • Esc to go back • q to quit")
 
-	parts := []string{title, subtitle, originalBox, rewrittenBox, help}
+	parts := []string{title, subtitle, originalBox, rewrittenBox}
+	if feedbackBox != "" {
+		parts = append(parts, feedbackBox)
+	}
+	parts = append(parts, help)
+
 	if copyStatus != "" {
 		parts = append(parts[:len(parts)-1], copyStatus, parts[len(parts)-1])
 	}

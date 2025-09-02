@@ -18,4 +18,12 @@ type RewriteResponse struct {
 	Original  string
 	Rewritten string
 	Mode      Mode
+	Feedback  *SpeechFeedback // Optional feedback on the original speech
+}
+
+// SpeechFeedback contains analysis of the original speech quality
+type SpeechFeedback struct {
+	Score       int    // 1-10 score
+	FillerCount int    // Number of filler words detected
+	Summary     string // Short feedback summary
 }
